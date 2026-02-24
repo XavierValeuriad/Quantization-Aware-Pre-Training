@@ -46,6 +46,7 @@ finetuning_datasets:
   - { id: "Dr-BERT/QUAERO", configs: ["emea", "medline"], tokenizers: ["camembert-base", "Dr-BERT/DrBERT-7GB"] }
   - { id: "Dr-BERT/CAS", configs: ["pos"], tokenizers: ["camembert-base", "Dr-BERT/DrBERT-7GB"] }
   - { id: "Dr-BERT/ESSAI", configs: ["pos"], tokenizers: ["camembert-base", "Dr-BERT/DrBERT-7GB"] }
+  - { id: "Dr-BERT/MORFITT", tokenizers: ["camembert-base", "Dr-BERT/DrBERT-7GB"] }
 
   # -- FLUE (French Language Understanding Evaluation) --
   # Source: FlauBERT Paper 
