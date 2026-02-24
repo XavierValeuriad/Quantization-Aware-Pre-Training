@@ -125,8 +125,20 @@ We prioritize "Scientific Discovery" standards:
 
 If you use this code or our results, please cite the AccML 2026 paper:
 
-```
-In coming
+```Bibtex
+@inproceedings{pillet:hal-05489187,
+  TITLE = {{Quantization-aware training: a tradeoff between training and fine-tuning for domain-specific language models}},
+  AUTHOR = {Pillet, Xavier and Gernigon, C{\'e}dric and Volkova, Anastasia and Dufour, Richard and Granet, Adeline and Greffard, Nicolas},
+  URL = {[https://inria.hal.science/hal-05489187](https://inria.hal.science/hal-05489187)},
+  BOOKTITLE = {{AccML 2026 - 8th Workshop on Accelerated Machine Learning}},
+  ADDRESS = {Krakow (Cracovie), Poland},
+  YEAR = {2026},
+  MONTH = Jan,
+  KEYWORDS = {BERT-based model ; Biomedical NLP ; QAT ; Quantization},
+  PDF = {[https://inria.hal.science/hal-05489187v1/file/AccML_Tradeoff.pdf](https://inria.hal.science/hal-05489187v1/file/AccML_Tradeoff.pdf)},
+  HAL_ID = {hal-05489187},
+  HAL_VERSION = {v1},
+}
 ```
 
 ## ⚖ License
