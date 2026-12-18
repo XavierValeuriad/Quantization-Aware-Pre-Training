@@ -19,6 +19,7 @@ ACTIVATIONS (Int8): 8-bit quantization of activations (LSQ). Justification:
 
 To test: `python -m doctest -v src/modeling/factory.py`
 """
+import copy
 import logging
 from typing import Optional, Dict, Any, List
 import torch.nn as nn
@@ -93,7 +94,13 @@ def _replace_layers_recursive(
     activation_quantizer: Optional[BaseQuantizer],
     ignore_modules: Optional[List[str]] = None
 ):
-    """Internal function that traverses the model and replaces layers."""
+    """Internal function that traverses the model and replaces layers.
+
+    Each replaced layer receives its OWN deep copy of the quantizer templates.
+    Stateful quantizers (e.g. LSQ: learnable step size `s` + `initialized` flag)
+    must never be shared across layers, otherwise every layer uses the step size
+    initialized from the first layer's tensor.
+    """
     for name, module in model.named_children():
 
         # --- EXCLUSION LOGIC (PROBE/HEAD PROTECTION) ---
@@ -110,7 +117,7 @@ def _replace_layers_recursive(
                 "sparse": module.sparse,
             }
             new_emb = QuantizeEmbedding(
-                weight_quantizer=embedding_quantizer, **embedding_args
+                weight_quantizer=copy.deepcopy(embedding_quantizer), **embedding_args
             ).to(module.weight.device)
             new_emb.load_state_dict(module.state_dict(), strict=False)
             setattr(model, name, new_emb)
@@ -120,8 +127,8 @@ def _replace_layers_recursive(
                 in_features=module.in_features,
                 out_features=module.out_features,
                 bias=module.bias is not None,
-                weight_quantizer=weight_quantizer,
-                activation_quantizer=activation_quantizer,
+                weight_quantizer=copy.deepcopy(weight_quantizer),
+                activation_quantizer=copy.deepcopy(activation_quantizer),
             ).to(module.weight.device)
             new_lin.load_state_dict(module.state_dict(), strict=False)
             setattr(model, name, new_lin)
@@ -177,6 +184,16 @@ def apply_quantization_scheme(
     >>> # 4. Are the quantizer parameters correct?
     >>> q_model.lin.activation_quantizer.num_bits
     8
+    >>> # 5. Each layer owns its quantizers (no shared LSQ step size across layers)
+    >>> model2 = nn.Sequential(nn.Linear(4, 4), nn.Linear(4, 4))
+    >>> q2 = apply_quantization_scheme(model2, {"enabled": True, \\
+    ...     "weight_quant": {"algo": "LSQ", "bits": 8}, "activation_quant": {"algo": "LSQ", "bits": 8}})
+    >>> q2[0].weight_quantizer is q2[1].weight_quantizer
+    False
+    >>> q2[0].weight_quantizer.s is q2[1].weight_quantizer.s
+    False
+    >>> q2[0].activation_quantizer is q2[1].activation_quantizer
+    False
     """
     if not quant_scheme.get("enabled", False):
         logging.info("Quantization scheme disabled. The model remains unchanged.")
