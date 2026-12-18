@@ -89,6 +89,12 @@ export TRANSFORMERS_OFFLINE=1
 export HF_HUB_DISABLE_TELEMETRY=1
 
 echo "Compute nodes allocated. Aligning base modules..."
+# Load the module system inside the job: a job submitted from a non-login shell
+# (e.g. ssh "cmd") does not inherit the `module` function. Do it before the venv
+# (/etc/profile may reset PATH); `|| true` because profile scripts may return non-zero.
+{ set +x; } 2>/dev/null; source /etc/profile >/dev/null 2>&1 || true; set -x
+: "${WORK:?WORK emptied by /etc/profile}"
+: "${SCRATCH:?SCRATCH emptied by /etc/profile}"
 module purge
 module load arch/a100
 
