@@ -11,7 +11,7 @@ dev: true
 experiment:
   # The total compute budget (pre-training + fine-tuning) in number of steps. 
   # This is the value that will be used for production runs on HPC.
-  total_steps_budget: 8
+  total_steps_budget: 32  # > the few fp16 GradScaler warm-up steps, so the smoke test sees real updates
 
 evaluation_rigor:
   confidence_level_sigma: 2   # 5σ the "scientific discovery" standard (Z-score).
