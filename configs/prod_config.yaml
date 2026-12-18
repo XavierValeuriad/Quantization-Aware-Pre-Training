@@ -108,7 +108,7 @@ quantization:
    precision: "fp32"
    embedding_quant: { algo: "LSQ", bits: 2}
    weight_quant: { algo: "LSQ", bits: 2}
-   activation_quant: { algo: "LSQ+", bits: 2}
+   activation_quant: { algo: "LSQ", bits: 2}
 
  - name: "LSQ_E6W2A6"
    enabled: true
