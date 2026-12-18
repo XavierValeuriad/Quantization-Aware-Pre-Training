@@ -5,15 +5,14 @@
 
 # --- OFFICIAL ALLOCATION DIRECTIVES
 #SBATCH --job-name=qapt_pretokenization
-#SBATCH -A XXX                          # Account and CPU partition specified
-#SBATCH -C h100                         # Explicit hardware constraint H100
-#SBATCH --partition=gpu_p6              # Partition specific to H100.
-#SBATCH --qos=qos_gpu_h100-dev          # [OPTIMIZATION] QoS for short jobs (< 2h).
+#SBATCH -A XXX                          # A100 project account (xxx@a100)
+#SBATCH -C a100                         # A100 80GB constraint (partition gpu_p5)
+#SBATCH --qos=qos_gpu_a100-t3           # A100 QoS (max 20h); dev slots are kept for others
 #SBATCH --gres=gpu:1                    # Request 1 GPU (which unlocks access to the node)
 #SBATCH --ntasks=1
 #SBATCH --ntasks-per-node=1
-#SBATCH --cpus-per-task=24
-#SBATCH --time=02:00:00
+#SBATCH --cpus-per-task=8               # CPUs of 1 A100 GPU (64 cores / 8 GPUs); CPU-only work
+#SBATCH --time=10:00:00                 # 8 CPUs instead of 24 on H100: about 3x longer
 #SBATCH --hint=nomultithread
 
 # --- LOG MANAGEMENT ---
@@ -21,6 +20,8 @@
 #SBATCH --error=logs/slurm/%x-%j.err     # Job name (%x) and ID (%j) will be used
 
 set -x -e
+: "${WORK:?WORK must be exported before sbatch}"
+: "${SCRATCH:?SCRATCH must be exported before sbatch}"
 
 export HF_HUB_OFFLINE=1
 export HF_DATASETS_OFFLINE=1
@@ -29,27 +30,20 @@ export HF_HUB_DISABLE_TELEMETRY=1
 
 echo "Compute nodes allocated. Aligning base modules..."
 module purge
-module load arch/h100
-module load miniforge/24.9.0
+module load arch/a100
 
-cd ${WORK}/Quantization-Aware-Pre-Training
+# Run the code of the tree we submitted from (frozen campaign worktree or clone)
+cd "$SLURM_SUBMIT_DIR"
 
-echo "🔥 Activating pre-existing sovereign environment..."
-conda activate ./conda_envs/qapt_env
+# Python environment: venv on SCRATCH, installed by `poetry sync --no-root` from poetry.lock
+# (provenance in cache/venvs/qapt.provenance.txt). Not on WORK (inode quota) nor $HOME (3 GiB).
+source "${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache/venvs/qapt/bin/activate"
+# Library caches (Hugging Face, torch, matplotlib...) on SCRATCH, never in $HOME
+export XDG_CACHE_HOME="${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache"
 
-echo "🗺️ Updating PATH to include our sovereign tool base..."
-# We add the directory of executables
-# installed via PYTHONUSERBASE to the system PATH.
-export PYTHONUSERBASE=${WORK}/Quantization-Aware-Pre-Training/python_user_base
-export PATH=${PYTHONUSERBASE}/bin:$PATH
-
-echo "✅ Environment ready. Launching via direct designation..."
-
+echo "✅ Environment ready: $(command -v python)"
 echo "🚀 Launching pre-tokenization orchestrator..."
 
-# [FINAL & ROBUST COMMAND]
-# We use the absolute path to the 'poetry' executable
-# which was installed EXACTLY ONCE in our environment.
-srun poetry run python -m src.orchestrators.run_pretokenization
+srun python -m src.orchestrators.run_pretokenization
 
 echo "✅ Pre-tokenization pipeline completed."
