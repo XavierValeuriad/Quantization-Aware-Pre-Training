@@ -91,19 +91,17 @@ export HF_HUB_DISABLE_TELEMETRY=1
 echo "Compute nodes allocated. Aligning base modules..."
 module purge
 module load arch/a100
-module load miniforge/24.9.0
 
 # Run the code of the tree we submitted from (frozen campaign worktree or clone)
 cd "$SLURM_SUBMIT_DIR"
 
-echo "🔥 Activating pre-existing sovereign environment..."
-conda activate ${WORK}/Quantization-Aware-Pre-Training/conda_envs/qapt_env
+# Python environment: venv on SCRATCH, installed by `poetry sync --no-root` from poetry.lock
+# (provenance in cache/venvs/qapt.provenance.txt). Not on WORK (inode quota) nor $HOME (3 GiB).
+source "${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache/venvs/qapt/bin/activate"
+# Library caches (Hugging Face, torch, matplotlib...) on SCRATCH, never in $HOME
+export XDG_CACHE_HOME="${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache"
 
-echo "🗺️ Updating PATH to include our sovereign tool base..."
-export PYTHONUSERBASE=${WORK}/Quantization-Aware-Pre-Training/python_user_base
-export PATH=${PYTHONUSERBASE}/bin:$PATH
-
-echo "✅ Environment ready."
+echo "✅ Environment ready: $(command -v python)"
 
 # --- ✧ SINGLE TASK LAUNCH ✧ ---
 # Export variables that the Python script will read
@@ -111,6 +109,6 @@ export MODEL_ID="$MODEL_ID"
 export QUANT_NAME="$QUANT_NAME"
 
 echo "🚀 Launching orchestrator in SINGLE TASK mode..."
-srun poetry run python -m src.orchestrators.run_pretraining_array
+srun python -m src.orchestrators.run_pretraining_array
 
 echo "✅ Task ${SLURM_ARRAY_TASK_ID} (${MODEL_ID} / ${QUANT_NAME}) completed."

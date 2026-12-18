@@ -128,15 +128,16 @@ export HF_HUB_DISABLE_TELEMETRY=1 # Disables HF telemetry
 
 # Module loading and environment activation
 module purge
-module load arch/a100 miniforge/24.9.0
+module load arch/a100
 cd "$SLURM_SUBMIT_DIR" # Run the code of the tree we submitted from (frozen campaign worktree or clone)
 
-# Conda Activation & Isolation via PYTHONUSERBASE (Standard Setup)
-conda activate ${WORK}/Quantization-Aware-Pre-Training/conda_envs/qapt_env # Absolute: works from a worktree too
-export PYTHONUSERBASE=${WORK}/Quantization-Aware-Pre-Training/python_user_base # Path to your isolated pip base
-export PATH=${PYTHONUSERBASE}/bin:$PATH # Ensures pip-installed executables are found
+# Python environment: venv on SCRATCH, installed by `poetry sync --no-root` from poetry.lock
+# (provenance in cache/venvs/qapt.provenance.txt). Not on WORK (inode quota) nor $HOME (3 GiB).
+source "${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache/venvs/qapt/bin/activate"
+# Library caches (Hugging Face, torch, matplotlib...) on SCRATCH, never in $HOME
+export XDG_CACHE_HOME="${SCRATCH}/prod/Quantization-Aware-Pre-Training/cache"
 
-echo "✅ Environment ready."
+echo "✅ Environment ready: $(command -v python)"
 
 # --- PYTHON ORCHESTRATOR LAUNCH ---
 # Export variables for the Python script
@@ -147,7 +148,7 @@ export DATASET_CONFIG="$DATASET_CONFIG"
 export ALPHA_GROUP="$ALPHA_GROUP"
 
 echo "🚀 Launching Python orchestrator (run_alpha_grouped_task_pipeline)..."
-srun poetry run python -m src.orchestrators.run_alpha_grouped_task_pipeline
+srun python -m src.orchestrators.run_alpha_grouped_task_pipeline
 
 EXIT_CODE=$?
 if [ $EXIT_CODE -ne 0 ]; then
