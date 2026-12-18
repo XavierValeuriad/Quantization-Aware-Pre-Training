@@ -76,6 +76,17 @@ class LsqQuantizer(BaseQuantizer):
     
     Where 's' is a trainable parameter that learns the optimal dynamic range
     of the weight/activation distribution.
+
+    >>> lsq = LsqQuantizer(num_bits=2)  # q in [-2, 1]
+    >>> x = torch.tensor([-0.5, 0.1, 0.4, 3.0], requires_grad=True)
+    >>> lsq(x).sum().backward()  # init: s = 2 * E|x| / sqrt(1) = 2.0
+    >>> # The step size receives its LSQ gradient:
+    >>> # g * sum(round(clip(x/s)) - x/s [inside] or q_max [clipped]) = 0.5 * 1.0
+    >>> round(lsq.s.grad.item(), 4)
+    0.5
+    >>> # STE: gradient passes inside the range, is zero for the clipped value
+    >>> x.grad.tolist()
+    [1.0, 1.0, 1.0, 0.0]
     """
     def __init__(self, num_bits: int, layerwise: bool = True):
         super().__init__(num_bits)
@@ -112,14 +123,14 @@ class LsqQuantizer(BaseQuantizer):
         # 1. Projection into quantized space
         x_scaled = x / (s + 1e-8)
 
-        # 2. Rounding and Clamping (Implicit STE in torch.round/clamp)
-        x_hat = torch.clamp(torch.round(x_scaled), q_min, q_max)
+        # 2. Clamping then rounding with STE (round_pass), as in Esser et al.:
+        #    dL/dx passes through inside [q_min, q_max] and is zero outside.
+        x_hat = round_pass(torch.clamp(x_scaled, q_min, q_max))
 
         # 3. Dequantization (Return to real scale)
-        x_quant = x_hat * s
-
-        # Straight-Through Estimator (STE) for backpropagation
-        return (x_quant - x).detach() + x
+        # Returned WITHOUT detach: the graph must keep `s` so that the step
+        # size receives its LSQ gradient (Eq. 3 of the paper).
+        return x_hat * s
 
 class BinaryQuantizer(BaseQuantizer):
     """
