@@ -20,8 +20,6 @@ def run_pretokenization():
         raise ValueError("The 'models' configuration is missing or is not a list.")
     
     for base_model_name in config.models:
-        logging.error(f"Failed to load tokenizer {base_model_name}. Skipping this model.")
-        
         try:
             tokenizer = load_tokenizer(base_model_name)
             tokenizer_name_safe = _sanitize_name(base_model_name)
