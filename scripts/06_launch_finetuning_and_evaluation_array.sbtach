@@ -124,10 +124,10 @@ export HF_HUB_DISABLE_TELEMETRY=1 # Disables HF telemetry
 # Module loading and environment activation
 module purge
 module load arch/a100 miniforge/24.9.0
-cd ${WORK}/Quantization-Aware-Pre-Training # Ensure this is the correct project root path
+cd "$SLURM_SUBMIT_DIR" # Run the code of the tree we submitted from (frozen campaign worktree or clone)
 
 # Conda Activation & Isolation via PYTHONUSERBASE (Standard Setup)
-conda activate ./conda_envs/qapt_env # Path to your conda env
+conda activate ${WORK}/Quantization-Aware-Pre-Training/conda_envs/qapt_env # Absolute: works from a worktree too
 export PYTHONUSERBASE=${WORK}/Quantization-Aware-Pre-Training/python_user_base # Path to your isolated pip base
 export PATH=${PYTHONUSERBASE}/bin:$PATH # Ensures pip-installed executables are found
 

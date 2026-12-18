@@ -88,10 +88,11 @@ module purge
 module load arch/a100
 module load miniforge/24.9.0
 
-cd ${WORK}/Quantization-Aware-Pre-Training
+# Run the code of the tree we submitted from (frozen campaign worktree or clone)
+cd "$SLURM_SUBMIT_DIR"
 
 echo "🔥 Activating pre-existing sovereign environment..."
-conda activate ./conda_envs/qapt_env
+conda activate ${WORK}/Quantization-Aware-Pre-Training/conda_envs/qapt_env
 
 echo "🗺️ Updating PATH to include our sovereign tool base..."
 export PYTHONUSERBASE=${WORK}/Quantization-Aware-Pre-Training/python_user_base
