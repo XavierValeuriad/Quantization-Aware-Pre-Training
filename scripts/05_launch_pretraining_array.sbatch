@@ -6,11 +6,10 @@
 
 # --- ALLOCATION DIRECTIVES (ARRAY MODE: 1 JOB / 1 GPU) ---
 #SBATCH --job-name=qapt_preentrainement_array # Job name
-#SBATCH -A XXX                          # H100 project account
-#SBATCH -C h100                         # H100 constraint
-#SBATCH --partition=gpu_p6              # Partition H100
-#SBATCH --qos=qos_gpu_h100-t3           # H100 partition
-#SBATCH --time=10:00:00                 # Max time (adjust after 1st run)
+#SBATCH -A XXX                          # A100 project account (xxx@a100)
+#SBATCH -C a100                         # A100 80GB constraint (partition gpu_p5)
+#SBATCH --qos=qos_gpu_a100-t3           # A100 QoS (max 20h)
+#SBATCH --time=20:00:00                 # Max time (A100 slower than H100: max of t3)
 #SBATCH --hint=nomultithread
 
 # --- LOG MANAGEMENT (ARRAY MODE) ---
@@ -25,7 +24,7 @@
 #SBATCH --ntasks=1                      # 1 single main process
 #SBATCH --ntasks-per-node=1
 #SBATCH --gres=gpu:1                    # 1 single GPU
-#SBATCH --cpus-per-task=24              # CPU per GPU ratio (24 cores / 1 GPU)
+#SBATCH --cpus-per-task=8               # CPU per GPU ratio on A100 nodes (64 cores / 8 GPUs)
 
 # --- EXPERIMENT GRID DEFINITION ---
 # (Based on config.yml: 1 model * 8 schemes = 8 jobs)
@@ -84,9 +83,9 @@ export HF_DATASETS_OFFLINE=1
 export TRANSFORMERS_OFFLINE=1
 export HF_HUB_DISABLE_TELEMETRY=1
 
-eecho "Compute nodes allocated. Aligning base modules..."
+echo "Compute nodes allocated. Aligning base modules..."
 module purge
-module load arch/h100
+module load arch/a100
 module load miniforge/24.9.0
 
 cd ${WORK}/Quantization-Aware-Pre-Training

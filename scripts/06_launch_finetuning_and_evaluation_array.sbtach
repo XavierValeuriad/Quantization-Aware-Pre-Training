@@ -6,11 +6,10 @@
 
 # --- ALLOCATION DIRECTIVES ---
 #SBATCH --job-name=qapt_finetuning_and_eval # Job Array Name
-#SBATCH -A XXX
-#SBATCH -C h100
-#SBATCH --partition=gpu_p6
-#SBATCH --qos=qos_gpu_h100-t3          # QoS for long jobs (20h) - Adjust if necessary
-#SBATCH --time=10:00:00                # Max time PER TASK (includes internal alpha loop)
+#SBATCH -A XXX                         # A100 project account (xxx@a100)
+#SBATCH -C a100                        # A100 80GB constraint (partition gpu_p5)
+#SBATCH --qos=qos_gpu_a100-t3          # QoS for long jobs (20h) - Adjust if necessary
+#SBATCH --time=20:00:00                # Max time PER TASK (includes internal alpha loop)
 #SBATCH --hint=nomultithread
 
 # --- LOG MANAGEMENT ---
@@ -22,7 +21,7 @@
 #SBATCH --ntasks=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --gres=gpu:1
-#SBATCH --cpus-per-task=24            # Number of CPU cores per task
+#SBATCH --cpus-per-task=8             # A100 nodes: 64 cores / 8 GPUs
 
 # --- EXPERIMENT GRID DEFINITION ---
 # (Based on config.yml: 1 model * 6 schemes = 6 jobs)
@@ -124,7 +123,7 @@ export HF_HUB_DISABLE_TELEMETRY=1 # Disables HF telemetry
 
 # Module loading and environment activation
 module purge
-module load arch/h100 miniforge/24.9.0
+module load arch/a100 miniforge/24.9.0
 cd ${WORK}/Quantization-Aware-Pre-Training # Ensure this is the correct project root path
 
 # Conda Activation & Isolation via PYTHONUSERBASE (Standard Setup)
