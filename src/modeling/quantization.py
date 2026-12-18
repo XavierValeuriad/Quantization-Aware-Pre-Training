@@ -87,6 +87,21 @@ class LsqQuantizer(BaseQuantizer):
     >>> # STE: gradient passes inside the range, is zero for the clipped value
     >>> x.grad.tolist()
     [1.0, 1.0, 1.0, 0.0]
+
+    Under fp16 mixed precision the activations arrive in float16. The step
+    size gradient is a sum over every element, scaled up by the GradScaler:
+    computed in float16 it overflows to inf/NaN and the optimizer step is
+    skipped. LSQ is therefore computed in float32 and the output keeps the
+    input dtype:
+
+    >>> lsq16 = LsqQuantizer(num_bits=6)
+    >>> x16 = torch.full((100_000,), 0.5, dtype=torch.float16)
+    >>> y16 = lsq16(x16)
+    >>> y16.dtype
+    torch.float16
+    >>> y16.backward(torch.full_like(x16, 1000.0))  # upstream grads times a loss scale
+    >>> bool(torch.isfinite(lsq16.s.grad))
+    True
     """
     def __init__(self, num_bits: int, layerwise: bool = True):
         super().__init__(num_bits)
@@ -104,7 +119,7 @@ class LsqQuantizer(BaseQuantizer):
         This heuristic stabilizes the start of LSQ training.
         """
         q_max = 2**(self.num_bits - 1) - 1
-        s_init = 2 * x.abs().mean() / math.sqrt(q_max)
+        s_init = 2 * x.float().abs().mean() / math.sqrt(q_max)
         self.s.copy_(s_init.clamp(min=1e-8))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -120,8 +135,11 @@ class LsqQuantizer(BaseQuantizer):
         g = 1.0 / math.sqrt(x.numel() * q_max) if x.numel() * q_max > 0 else 1.0
         s = grad_scale(self.s, g)
         
-        # 1. Projection into quantized space
-        x_scaled = x / (s + 1e-8)
+        # 1. Projection into quantized space, in float32: with fp16 activations
+        #    (mixed precision), the gradient of `s` would be reduced in fp16 and
+        #    overflow (s is 0-dim, so it does not promote x / s to float32).
+        x_dtype = x.dtype
+        x_scaled = x.float() / (s + 1e-8)
 
         # 2. Clamping then rounding with STE (round_pass), as in Esser et al.:
         #    dL/dx passes through inside [q_min, q_max] and is zero outside.
@@ -130,7 +148,7 @@ class LsqQuantizer(BaseQuantizer):
         # 3. Dequantization (Return to real scale)
         # Returned WITHOUT detach: the graph must keep `s` so that the step
         # size receives its LSQ gradient (Eq. 3 of the paper).
-        return x_hat * s
+        return (x_hat * s).to(x_dtype)
 
 class BinaryQuantizer(BaseQuantizer):
     """
