@@ -35,18 +35,37 @@ def get_task_parameters() -> Tuple[str, str, str, Optional[str], str]:
     """
     Reads and validates task parameters (M, Q, D) from environment variables.
 
+    The variable names are the ones exported by
+    scripts/06_launch_finetuning_and_evaluation_array.sbtach (and read by
+    run_pretraining_array for MODEL_ID / QUANT_NAME).
+
+    >>> import os
+    >>> os.environ.update(MODEL_ID="camembert-base", QUANT_NAME="LSQ_E2W2A2",
+    ...                   DATASET_ID="dr-bert/cas", DATASET_CONFIG="pos")
+    >>> get_task_parameters()
+    ('camembert-base', 'LSQ_E2W2A2', 'dr-bert/cas', 'pos', 'camembert-base|LSQ_E2W2A2|dr-bert/cas/pos')
+    >>> os.environ["DATASET_CONFIG"] = "none"
+    >>> get_task_parameters()[3] is None
+    True
+    >>> del os.environ["DATASET_ID"]
+    >>> try:
+    ...     get_task_parameters()
+    ... except PipelineConfigError as e:
+    ...     print(e)
+    Environment variables MODEL_ID, QUANT_NAME, DATASET_ID required.
+
     Returns:
         Tuple[str, str, str, Optional[str], str]: model_id, quant_name, dataset_id, dataset_config_name, log_prefix_base
     Raises:
         PipelineConfigError: If a required environment variable is missing.
     """
-    model_id = os.environ.get('KAIROS_MODEL_ID')
-    quant_name = os.environ.get('KAIROS_QUANT_NAME')
-    dataset_id = os.environ.get('KAIROS_DATASET_ID')
-    dataset_config_env = os.environ.get('KAIROS_DATASET_CONFIG') # Can be None or empty
+    model_id = os.environ.get('MODEL_ID')
+    quant_name = os.environ.get('QUANT_NAME')
+    dataset_id = os.environ.get('DATASET_ID')
+    dataset_config_env = os.environ.get('DATASET_CONFIG') # Can be None or empty
 
     if not all([model_id, quant_name, dataset_id]):
-        raise PipelineConfigError("Environment variables KAIROS_MODEL_ID, KAIROS_QUANT_NAME, KAIROS_DATASET_ID required.")
+        raise PipelineConfigError("Environment variables MODEL_ID, QUANT_NAME, DATASET_ID required.")
 
     # Normalize dataset_config_name ('none', '', None -> None, else use value)
     dataset_config_name = None if dataset_config_env is None or dataset_config_env.lower() == 'none' or dataset_config_env == '' else dataset_config_env
