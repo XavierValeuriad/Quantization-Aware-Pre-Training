@@ -86,6 +86,11 @@ MAX_PARALLEL_JOBS=12
 
 set -x -e # Enables command display and stops on error
 
+# src/config/core.py derives the data/cache roots from $WORK and $SCRATCH:
+# refuse to run if the submitting shell did not export them.
+: "${WORK:?WORK must be exported before sbatch}"
+: "${SCRATCH:?SCRATCH must be exported before sbatch}"
+
 # --- Check if task index is valid ---
 # If total jobs is less than index, this task has nothing to do.
 if (( SLURM_ARRAY_TASK_ID >= TOTAL_COMBOS )); then

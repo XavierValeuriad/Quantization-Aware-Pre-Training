@@ -33,6 +33,11 @@
 
 set -x -e
 
+# src/config/core.py derives the data/cache roots from $WORK and $SCRATCH:
+# refuse to run if the submitting shell did not export them.
+: "${WORK:?WORK must be exported before sbatch}"
+: "${SCRATCH:?SCRATCH must be exported before sbatch}"
+
 # ========= ✧ EXPERIMENT GRID DEFINITION ✧ =========
 # (Must match config.yml)
 MODELS=(
