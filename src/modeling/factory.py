@@ -21,7 +21,8 @@ To test: `python -m doctest -v src/modeling/factory.py`
 """
 import copy
 import logging
-from typing import Optional, Dict, Any, List
+from pathlib import Path
+from typing import Optional, Dict, Any, List, Union
 import torch.nn as nn
 import torch 
 
@@ -226,3 +227,69 @@ def apply_quantization_scheme(
     
     logging.info("Model transformation completed.")
     return model
+
+
+def load_quantizer_state(model: nn.Module, checkpoint_dir: Union[str, Path]) -> int:
+    """
+    Restores the learned quantizer parameters (LSQ step sizes) of a checkpoint
+    into a model that has just been quantized. Returns how many were restored.
+
+    `from_pretrained` builds the plain architecture, so it ignores these keys,
+    and `apply_quantization_scheme` then creates fresh quantizers. Without this
+    call, LSQ silently re-initializes every step size from the first batch, and
+    the model that is fine-tuned or evaluated is not the one that was trained.
+
+    A checkpoint without quantizer parameters (the original model) returns 0 and
+    LSQ keeps its data-driven initialization. A partial match raises an error.
+
+    >>> import tempfile, torch, torch.nn as nn
+    >>> from safetensors.torch import save_file
+    >>> from src.modeling.factory import apply_quantization_scheme, load_quantizer_state
+    >>> scheme = {"enabled": True, "weight_quant": {"algo": "LSQ", "bits": 2},
+    ...           "activation_quant": {"algo": "LSQ", "bits": 6}}
+    >>> trained = apply_quantization_scheme(nn.Sequential(nn.Linear(4, 4)), scheme)
+    >>> x = torch.ones(2, 4)
+    >>> _ = trained(x)                                  # data-driven init of the steps
+    >>> with torch.no_grad():                           # stands for the training
+    ...     _ = trained[0].weight_quantizer.s.mul_(3.0)
+    ...     _ = trained[0].activation_quantizer.s.mul_(0.5)
+    >>> ckpt = tempfile.mkdtemp()
+    >>> save_file(trained.state_dict(), ckpt + "/model.safetensors")
+    >>> plain = nn.Sequential(nn.Linear(4, 4))          # what from_pretrained gives
+    >>> _ = plain.load_state_dict({k: v for k, v in trained.state_dict().items() if "quantizer" not in k})
+    >>> reloaded = apply_quantization_scheme(plain, scheme)
+    >>> load_quantizer_state(reloaded, ckpt)
+    2
+    >>> torch.equal(reloaded(x), trained(x))            # also: the first batch does not reset s
+    True
+    >>> load_quantizer_state(reloaded, tempfile.mkdtemp())
+    0
+    """
+    saved: Dict[str, torch.Tensor] = {}
+    checkpoint_dir = Path(checkpoint_dir)
+    safetensors_files = sorted(checkpoint_dir.glob("*.safetensors"))
+    if safetensors_files:
+        from safetensors import safe_open
+        for path in safetensors_files:
+            with safe_open(str(path), framework="pt") as f:
+                saved.update({k: f.get_tensor(k) for k in f.keys() if "quantizer." in k})
+    else:
+        for path in sorted(checkpoint_dir.glob("pytorch_model*.bin")):
+            state = torch.load(path, map_location="cpu", weights_only=True)
+            saved.update({k: v for k, v in state.items() if "quantizer." in k})
+
+    if not saved:
+        logging.info(f"No quantizer state in {checkpoint_dir}: data-driven initialization.")
+        return 0
+
+    expected = {k for k in model.state_dict() if "quantizer." in k}
+    missing = sorted(expected - set(saved))
+    if missing:
+        raise ValueError(f"{len(missing)} quantizer parameter(s) missing in {checkpoint_dir}, e.g. {missing[:3]}")
+
+    model.load_state_dict({k: saved[k] for k in expected}, strict=False)
+    for module in model.modules():
+        if isinstance(module, LsqQuantizer):
+            module.initialized = True  # do not overwrite the learned step on the first batch
+    logging.info(f"{len(expected)} learned quantizer parameter(s) restored from {checkpoint_dir}.")
+    return len(expected)

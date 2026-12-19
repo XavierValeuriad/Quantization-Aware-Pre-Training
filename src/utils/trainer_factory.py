@@ -15,7 +15,7 @@ from src.config.core import ConfigObject, config
 from src.utils.training_args_factory import create_training_arguments
 from src.utils.path_manager import get_raw_dataset_config_path, get_tokenized_dataset_path
 from src.tasks.base import BaseTaskSpecification
-from src.modeling.factory import apply_quantization_scheme
+from src.modeling.factory import apply_quantization_scheme, load_quantizer_state
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -233,6 +233,8 @@ def create_trainer(
                 quant_scheme.to_dict(),
                 ignore_modules=modules_to_ignore
             )
+            # from_pretrained ignored the learned step sizes of the checkpoint
+            load_quantizer_state(model, model_path_or_id)
             logging.info(f"[{log_prefix}] Quantization applied successfully.")
         except Exception as e:
              logging.error(f"[{log_prefix}] CRITICAL quantization FAILURE: {e}", exc_info=True)
