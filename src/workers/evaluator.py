@@ -74,7 +74,8 @@ def run_evaluation_task(
             max_steps=0, # Evaluation mode
             task_spec=task_spec,
             dataset_config_name=dataset_config_name,
-            quant_scheme=quant_scheme 
+            quant_scheme=quant_scheme,
+            require_head=True
         )
     except FileNotFoundError as e: 
          logging.error(f"ABORT [{log_prefix}]: Raw dataset missing for JIT. {e}")

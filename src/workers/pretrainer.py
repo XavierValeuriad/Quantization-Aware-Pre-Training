@@ -10,6 +10,7 @@ from transformers import (
     TrainingArguments, Trainer, TrainerCallback, TrainerState, TrainerControl
 )
 from src.modeling.factory import apply_quantization_scheme
+from src.utils.model_loading import from_pretrained_strict
 from src.utils.path_manager import (
     get_pretraining_ready_dataset_path, get_custom_pretrained_model_checkpoint_path, 
     get_custom_pretrained_model_path, create_pretraining_manifest, 
@@ -108,7 +109,8 @@ def execute_single_pretraining_run(model_id: str, quant_scheme: dict):
 
     base_model_path = get_original_model_path(model_id)
     
-    model = AutoModelForMaskedLM.from_pretrained(str(base_model_path))
+    # The MLM head must come from the checkpoint, never from a random init
+    model = from_pretrained_strict(AutoModelForMaskedLM, base_model_path)
     logging.info(f"[Pretrainer] : Model loaded from: {base_model_path}")
     model = apply_quantization_scheme(model, quant_scheme.to_dict())
     logging.info(f"[Pretrainer] : Model quantized.")

@@ -16,6 +16,7 @@ from src.utils.training_args_factory import create_training_arguments
 from src.utils.path_manager import get_raw_dataset_config_path, get_tokenized_dataset_path
 from src.tasks.base import BaseTaskSpecification
 from src.modeling.factory import apply_quantization_scheme, load_quantizer_state
+from src.utils.model_loading import from_pretrained_strict
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
@@ -172,7 +173,8 @@ def create_trainer(
     output_dir: Path, # Kept for TrainingArguments
     max_steps: int, 
     task_spec: BaseTaskSpecification,
-    quant_scheme: Optional[ConfigObject] = None 
+    quant_scheme: Optional[ConfigObject] = None,
+    require_head: bool = False  # True when the task head must already be trained (final evaluation)
 ) -> Trainer:
     """
     v1.0 Factory. Handles JIT, num_labels, model loading, 
@@ -215,7 +217,9 @@ def create_trainer(
 
     try:
         # Loads from provided path (can be pre-trained or already fine-tuned)
-        model = model_class.from_pretrained(model_path_or_id, **model_args)
+        # In fine-tuning, only the new task head may be missing from the checkpoint
+        task_head = [] if require_head else ["classifier.", "score.", "qa_outputs."]
+        model = from_pretrained_strict(model_class, model_path_or_id, may_be_missing=task_head, **model_args)
         logging.info(f"[{log_prefix}] Model loaded from: {model_path_or_id}")
     except Exception as e:
          logging.error(f"[{log_prefix}] CRITICAL model load FAILURE: {e}", exc_info=True)
