@@ -8,8 +8,12 @@
 import logging
 from math import ceil
 import shutil
+from typing import Optional
 
-from datasets import load_from_disk, DatasetDict, concatenate_datasets
+import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+from datasets import Dataset, load_from_disk, DatasetDict, concatenate_datasets
 from src.config.core import config
 from src.utils.path_manager import get_pretraining_ready_dataset_path, get_tokenized_dataset_path, get_raw_dataset_config_path
 from src.utils.tokenizer_loader import load_tokenizer
@@ -60,6 +64,46 @@ def _resolve_text_column(ds, preferred: str | None = None) -> str:
         f"No text column detected. Available columns: {cols}. "
         f"Please specify `text_column` in the dataset config."
     )
+
+
+def group_into_blocks(tokenized: Dataset, block_size: int, num_proc: Optional[int] = None) -> Dataset:
+    """Concatenates the documents of each `map` batch and cuts them into blocks.
+
+    A batch is 1000 documents, or a whole process shard when smaller. Its
+    tokens are concatenated in order and cut into blocks of `block_size`; the
+    tail shorter than a block is dropped, unless the batch holds less than
+    one block, which is then kept whole. `labels` copies `input_ids`.
+    These are the blocks of the former Python-list version
+    (`sum(examples[k], [])`), computed in Arrow with about 4 bytes per token
+    instead of about 70: one NACHOS shard (1.6 G tokens) now fits in memory.
+
+    >>> docs = Dataset.from_dict({"input_ids": [[0, 1, 2], [3, 4, 5, 6, 7]], "attention_mask": [[1] * 3, [1] * 5]})
+    >>> group_into_blocks(docs, block_size=3)["input_ids"]
+    [[0, 1, 2], [3, 4, 5]]
+    >>> group_into_blocks(docs, block_size=10)["labels"]
+    [[0, 1, 2, 3, 4, 5, 6, 7]]
+    """
+    def group_batch(batch: pa.Table) -> pa.Table:
+        flat = {name: pc.list_flatten(batch[name]).combine_chunks() for name in batch.column_names}
+        total_length = len(flat[batch.column_names[0]])
+        if total_length >= block_size:
+            total_length = (total_length // block_size) * block_size
+        # int32 offsets, as the `Sequence` features; pyarrow raises past 2**31 tokens per batch
+        offsets = pa.array(np.append(np.arange(0, total_length, block_size), total_length), type=pa.int32())
+        blocks = {name: pa.ListArray.from_arrays(offsets, values.slice(0, total_length)) for name, values in flat.items()}
+        # int64, the type datasets inferred for the former Python lists
+        blocks["labels"] = pa.ListArray.from_arrays(offsets, pc.cast(flat["input_ids"].slice(0, total_length), pa.int64()))
+        return pa.table(blocks)
+
+    # Arrow batches in, then the caller's format back (type and column list, as the former map kept them)
+    fmt = tokenized.format
+    grouped = tokenized.with_format("arrow", columns=fmt["columns"], output_all_columns=fmt["output_all_columns"]).map(
+        group_batch,
+        batched=True,
+        num_proc=num_proc,
+        desc=f"Grouping texts into blocks of {block_size}"
+    )
+    return grouped.with_format(fmt["type"], columns=grouped.format["columns"], output_all_columns=fmt["output_all_columns"])
 
 def process_pretraining_dataset(dataset_info, tokenizer, tokenizer_name_safe):
     """
@@ -154,10 +198,14 @@ def process_pretraining_dataset(dataset_info, tokenizer, tokenizer_name_safe):
         logging.info(f"  -> Using {num_proc} processor cores.")
 
         # STEP 4: Tokenize the unified corpus
+        # One document per call: tokens do not depend on the batch, but NACHOS documents
+        # reach 425 M characters (~22 GB while tokenizing) and a batch of 1000 would hold
+        # a process's whole shard (6.3 G characters, ~330 GB).
         tokenized_dataset = unified_raw_dataset.map(
             tokenize_function,
             batched=True,
-            num_proc=num_proc, 
+            batch_size=1,
+            num_proc=num_proc,
             remove_columns=unified_raw_dataset.column_names,
             desc="Running tokenizer on dataset"
         )
@@ -167,26 +215,8 @@ def process_pretraining_dataset(dataset_info, tokenizer, tokenizer_name_safe):
             logging.warning(f"Tokenizer has a `model_max_length` ({block_size}) > 2048. Capping at 2048.")
             block_size = 2048
 
-        # STEP 5: Grouping function
-        def group_texts(examples):
-            concatenated_examples = {k: sum(examples[k], []) for k in examples.keys()}
-            total_length = len(concatenated_examples[list(examples.keys())[0]])
-            if total_length >= block_size:
-                total_length = (total_length // block_size) * block_size
-            result = {
-                k: [t[i : i + block_size] for i in range(0, total_length, block_size)]
-                for k, t in concatenated_examples.items()
-            }
-            result["labels"] = result["input_ids"].copy()
-            return result
-        
-        # STEP 6: Group tokens
-        grouped_dataset = tokenized_dataset.map(
-            group_texts,
-            batched=True,
-            num_proc=num_proc, 
-            desc=f"Grouping texts into blocks of {block_size}"
-        )
+        # STEP 5-6: Group tokens into blocks
+        grouped_dataset = group_into_blocks(tokenized_dataset, block_size, num_proc)
 
         # STEP 7: Split final corpus
         logging.info("  -> Creating evaluation split from grouped final corpus.")

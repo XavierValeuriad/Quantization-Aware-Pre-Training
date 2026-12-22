@@ -12,7 +12,7 @@
 #SBATCH --ntasks=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8               # CPUs of 1 A100 GPU (64 cores / 8 GPUs); CPU-only work
-#SBATCH --time=10:00:00                 # 8 CPUs instead of 24 on H100: about 3x longer
+#SBATCH --time=20:00:00                 # full NACHOS: ~7 h estimated, one process gets 76% of the corpus
 #SBATCH --hint=nomultithread
 
 # --- LOG MANAGEMENT ---
