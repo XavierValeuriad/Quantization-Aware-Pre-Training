@@ -5,7 +5,7 @@
 # ===================================================================
 
 # MANDATORY activation flag for override
-dev: true
+dev: false
 
 # --- Experiment Parameters ---
 experiment:
