@@ -15,7 +15,7 @@ import logging
 
 from transformers.utils import logging as hf_logging
 
-hf_logging.set_verbosity_error() 
+hf_logging.set_verbosity_warning()  # "error" hid the randomly initialized weights
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 
