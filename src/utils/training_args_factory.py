@@ -30,7 +30,8 @@ def create_training_arguments(
         output_dir: Path, 
         max_steps: int,
         has_eval_dataset: bool,
-        task_spec: Optional = None
+        task_spec: Optional = None,
+        num_evaluations: Optional[int] = None  # over max_steps; None: num_monitoring_points over the whole budget
     ) -> TrainingArguments:
     """
     Constructs a TrainingArguments object from the central configuration.
@@ -41,6 +42,8 @@ def create_training_arguments(
     # --- Monitoring and Reproducibility Configuration ---
     num_points = training_config.pop("num_monitoring_points", 100)
     monitoring_interval = max(1, config.experiment.total_steps_budget // num_points if num_points > 0 and config.experiment.total_steps_budget > 0 else 1)
+    if num_evaluations is not None:
+        monitoring_interval = max(1, max_steps // num_evaluations)
     seed = config.experiment.seed
     logging.info(f"Intervalle de monitoring (logging/eval/save) : {monitoring_interval} steps.")
 

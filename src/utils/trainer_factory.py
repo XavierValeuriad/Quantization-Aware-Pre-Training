@@ -9,7 +9,7 @@ from typing import Any, Callable, Optional, Type
 from pathlib import Path
 
 from datasets import DatasetDict, load_from_disk, Dataset
-from transformers import Trainer, TrainerCallback, AutoModelForSequenceClassification, AutoModelForTokenClassification, PreTrainedModel 
+from transformers import EarlyStoppingCallback, Trainer, TrainerCallback, AutoModelForSequenceClassification, AutoModelForTokenClassification, PreTrainedModel 
 
 from src.config.core import ConfigObject, config
 from src.utils.training_args_factory import create_training_arguments
@@ -322,9 +322,19 @@ def create_trainer(
         output_dir=output_dir, # Use provided output_dir
         max_steps=max_steps,
         has_eval_dataset=can_evaluate,
-        task_spec=task_spec 
+        task_spec=task_spec,
+        num_evaluations=config.finetuning.num_evaluations
     )
     
+    callbacks = [GuardSaveUntilFirstEval()]
+    patience = config.finetuning.early_stopping_patience
+    if max_steps > 0 and patience is not None:
+        if not can_evaluate:
+            raise RuntimeError(f"[{log_prefix}] Early stopping needs an evaluation set and a metric.")
+        callbacks.append(EarlyStoppingCallback(early_stopping_patience=patience))
+        logging.info(f"[{log_prefix}] Early stopping on {training_args.metric_for_best_model}: patience of "
+                     f"{patience} evaluations, one every {training_args.eval_steps} steps.")
+
     # --- 8. Trainer Instantiation ---
     trainer = Trainer(
         model=model,
@@ -334,7 +344,7 @@ def create_trainer(
         eval_dataset=eval_dataset_features if can_evaluate else None, 
         data_collator=data_collator,
         compute_metrics=compute_fn if can_evaluate else None, 
-        callbacks=[GuardSaveUntilFirstEval()] 
+        callbacks=callbacks
     )
     
     logging.info(f"[{log_prefix}] Trainer instantiated.")

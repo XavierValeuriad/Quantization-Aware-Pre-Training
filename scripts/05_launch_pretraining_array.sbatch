@@ -53,6 +53,7 @@ QUANT_SCHEMES=(
     "LSQ_E6W2A6"
     "LSQ_E2W2A2"
     "BitNet_E6W1.58A6"
+    "LSQ_E4W2A4"  # last, so that the indices of the other schemes of a model do not move
 )
 
 # --- Build combinations ---

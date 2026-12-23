@@ -43,6 +43,7 @@ QUANT_SCHEMES=(
     "LSQ_E2W2A2"
     "LSQ_E6W2A6"
     "BitNet_E6W1.58A6"
+    "LSQ_E4W2A4"  # last, so that the indices of the other schemes of a model do not move
 )
 
 # Datasets (Example, synchronize with config.yaml)
@@ -55,10 +56,8 @@ DATASETS=(
 
 # Alpha Groups to process per task
 ALPHA_GROUPS=(
-     "0.0"       # Group 1: alpha = 0.0
-     "0.1;0.9"   # Group 2: alpha = 0.1 AND 0.9 (sequential)
-     "0.3;0.7"   # Group 3: alpha = 0.3 AND 0.7 (sequential)
-     "0.5"       # Group 4: alpha = 0.5
+     "0.0"       # Group 1: alpha = 0.0 (no pre-training)
+     "0.1"       # Group 2: alpha = 0.1 (last_pretraining_alpha in prod_config.yaml)
 )
 
 # --- Build combinations (Model x Quant x Dataset x AlphaGroup) ---

@@ -39,7 +39,12 @@ class AlphaCheckpointCallback(TrainerCallback):
             for alpha in config.experiment.alpha_sweep if config.experiment.total_steps_budget * alpha > 0
         }
         self.run_manifest = run_manifest
-        logging.info(f"Callback Alpha configuré pour sauvegarder aux steps : {sorted(self.step_to_alpha.keys())}")
+        last_alpha = config.experiment.last_pretraining_alpha
+        if last_alpha is not None and last_alpha not in self.step_to_alpha.values():
+            raise ValueError(f"last_pretraining_alpha={last_alpha} is not a checkpoint of alpha_sweep.")
+        self.last_alpha = last_alpha
+        logging.info(f"Callback Alpha configuré pour sauvegarder aux steps : {sorted(self.step_to_alpha.keys())}"
+                     f" (last alpha: {last_alpha if last_alpha is not None else 'whole sweep'})")
 
     def on_step_end(self, args: TrainingArguments, state: TrainerState, control: TrainerControl, model=None, **kwargs):
         if state.global_step in self.step_to_alpha:
@@ -54,6 +59,10 @@ class AlphaCheckpointCallback(TrainerCallback):
                 logging.error("Impossible de sauvegarder le checkpoint : référence au modèle non trouvée.")
 
             logging.info(f"Checkpoint alpha sauvegardé dans : {checkpoint_dir}")
+
+            if alpha == self.last_alpha:
+                logging.info(f"alpha={alpha:.2f} is the last one requested: stopping the pre-training.")
+                control.should_training_stop = True
 
 
 # --- SHARED MODULE 2: The Execution Core ---

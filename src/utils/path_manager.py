@@ -125,6 +125,7 @@ def create_finetuning_manifest(
             "dataset_id": dataset_info.id,
             "dataset_config_name": dataset_config_name if dataset_config_name is not None else 'default'
         },
+        "finetuning": config.finetuning.to_dict(),
         "alpha": alpha,
         "seed": config.experiment.seed
     }
