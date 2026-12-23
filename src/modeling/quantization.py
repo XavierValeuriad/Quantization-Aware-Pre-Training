@@ -14,6 +14,7 @@ To test: `python -m doctest -v src/modeling/quantization.py`
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 import math
 from typing import Optional, Tuple
 import logging
@@ -102,6 +103,18 @@ class LsqQuantizer(BaseQuantizer):
     >>> y16.backward(torch.full_like(x16, 1000.0))  # upstream grads times a loss scale
     >>> bool(torch.isfinite(lsq16.s.grad))
     True
+
+    The float32 intermediates are not stored for the backward pass but computed
+    again from `x` and `s` (same operations, hence the same gradients). Stored
+    for every activation, they would need more than the 80 GB of an A100 for
+    camembert-base with 96 x 512 tokens. Only `x` and `s` are kept:
+
+    >>> kept = []
+    >>> x = torch.randn(1000, requires_grad=True)
+    >>> with torch.autograd.graph.saved_tensors_hooks(lambda t: kept.append(t.numel()) or t, lambda t: t):
+    ...     y = LsqQuantizer(num_bits=4)(x)
+    >>> sum(kept)  # x alone
+    1000
     """
     def __init__(self, num_bits: int, layerwise: bool = True):
         super().__init__(num_bits)
@@ -128,6 +141,11 @@ class LsqQuantizer(BaseQuantizer):
             self._initialize_step_size(x)
             self.initialized = True
 
+        if torch.is_grad_enabled():
+            return checkpoint(self._quantize, x, use_reentrant=False, preserve_rng_state=False)
+        return self._quantize(x)
+
+    def _quantize(self, x: torch.Tensor) -> torch.Tensor:
         q_min, q_max = -2**(self.num_bits - 1), 2**(self.num_bits - 1) - 1
 
         # Gradient Scaling according to Esser et al.
