@@ -90,7 +90,8 @@ finetuning:
   # Evaluations on the validation set, spread over the maximum duration of the fine-tuning
   # ((1 - alpha) * total_steps_budget steps). Replaces num_monitoring_points, kept for the pre-training.
   num_evaluations: 100
-  # Early stopping: evaluations in a row without a better validation score. null: no early stopping.
+  # Early stopping: evaluations in a row without a better validation score, counted once the best
+  # score exceeds 0.2 (src/utils/early_stopping.py). null: no early stopping.
   early_stopping_patience: 10
 
 # --- Quantization Schemas to Test ---

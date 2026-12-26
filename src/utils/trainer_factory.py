@@ -9,9 +9,10 @@ from typing import Any, Callable, Optional, Type
 from pathlib import Path
 
 from datasets import DatasetDict, load_from_disk, Dataset
-from transformers import EarlyStoppingCallback, Trainer, TrainerCallback, AutoModelForSequenceClassification, AutoModelForTokenClassification, PreTrainedModel 
+from transformers import Trainer, TrainerCallback, AutoModelForSequenceClassification, AutoModelForTokenClassification, PreTrainedModel 
 
 from src.config.core import ConfigObject, config
+from src.utils.early_stopping import EarlyStoppingOnceLearning, LEARNING_STARTED_ABOVE
 from src.utils.training_args_factory import create_training_arguments
 from src.utils.path_manager import get_raw_dataset_config_path, get_tokenized_dataset_path
 from src.tasks.base import BaseTaskSpecification
@@ -331,9 +332,10 @@ def create_trainer(
     if max_steps > 0 and patience is not None:
         if not can_evaluate:
             raise RuntimeError(f"[{log_prefix}] Early stopping needs an evaluation set and a metric.")
-        callbacks.append(EarlyStoppingCallback(early_stopping_patience=patience))
+        callbacks.append(EarlyStoppingOnceLearning(early_stopping_patience=patience))
         logging.info(f"[{log_prefix}] Early stopping on {training_args.metric_for_best_model}: patience of "
-                     f"{patience} evaluations, one every {training_args.eval_steps} steps.")
+                     f"{patience} evaluations, one every {training_args.eval_steps} steps, counted once the best "
+                     f"score exceeds {LEARNING_STARTED_ABOVE}.")
 
     # --- 8. Trainer Instantiation ---
     trainer = Trainer(
